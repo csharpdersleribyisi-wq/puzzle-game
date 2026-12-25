@@ -1,0 +1,321 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    /* Default Theme: Dark Felt Baize */
+    --bg-canvas: #0b1c16;
+    --bg-felt-glow: rgba(28, 72, 54, 0.45);
+    --bg-felt-edge: rgba(5, 13, 10, 0.65);
+    --bg-header: rgba(8, 22, 17, 0.88);
+    --bg-surface: #0c1f18;
+    --bg-surface-alt: #0a1a14;
+    --bg-surface-active: #122c22;
+    --bg-surface-solved: #0d231b;
+    --bg-modal: #0d211a;
+    --bg-control: #11271f;
+    --bg-control-hover: #19382d;
+    --bg-key: #173329;
+    --bg-key-hover: #1f4437;
+    --bg-key-absent: #0b1b15;
+
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --border-strong: rgba(255, 255, 255, 0.28);
+    --border-tile-empty: #2e4e42;
+    --border-tile-empty-hover: #467262;
+    --border-key-absent: #1e332b;
+
+    --text-primary: #f4f1ea;
+    --text-heading: #f8f5ee;
+    --text-secondary: #d4dfd9;
+    --text-muted: #9eb1a7;
+    --text-key-absent: #566e63;
+    --text-error: #fca5a5;
+    --text-warn: #fbbf24;
+
+    /* Primary Brand Accent (Brass Gold) */
+    --accent: #e5b85c;
+    --accent-hover: #ecc676;
+    --accent-ink: #0b1c16;
+    --accent-soft-bg: #1b352a;
+    --accent-soft-border: rgba(229, 184, 92, 0.55);
+    --accent-soft-text: #f5d68e;
+    --accent-ring: rgba(229, 184, 92, 0.35);
+
+    /* Anchor Tile (Ivory Letterpress) */
+    --tile-anchor-bg: #f4efe6;
+    --tile-anchor-border: #d8cfc0;
+    --tile-anchor-text: #11241c;
+
+    /* Empty Tile */
+    --tile-empty-bg: #0e221b;
+    --tile-empty-active-bg: #143026;
+    --tile-empty-text: #f4f1ea;
+
+    /* Absent Tile */
+    --tile-absent-bg: #1a2d26;
+    --tile-absent-border: #2b433a;
+    --tile-absent-text: #8fa399;
+
+    /* Semantic Match Tiles: Standard (Emerald / Amber) */
+    --tile-exact-bg: #127053;
+    --tile-exact-border: #219c76;
+    --tile-exact-text: #f9fbf9;
+    --tile-exact-text-soft: #4ade80;
+    --tile-exact-card-bg: rgba(18, 112, 83, 0.28);
+    --tile-exact-card-border: rgba(33, 156, 118, 0.55);
+
+    --tile-present-bg: #b46914;
+    --tile-present-border: #de8924;
+    --tile-present-text: #fffdf9;
+    --tile-present-text-soft: #fbbf24;
+    --tile-present-card-bg: rgba(180, 105, 20, 0.28);
+    --tile-present-card-border: rgba(222, 137, 36, 0.55);
+
+    /* Draft Changed-Letter Live Highlight */
+    --diff-bg: rgba(229, 184, 92, 0.14);
+    --diff-border: #e5b85c;
+    --diff-badge-bg: #e5b85c;
+    --diff-badge-text: #0b1c16;
+
+    --modal-backdrop: rgba(4, 12, 9, 0.78);
+    --chip-bg: rgba(8, 21, 16, 0.85);
+    --chip-text: #d8e2dc;
+  }
+
+  /* Light Tabletop Theme: Warm Editorial Parchment */
+  [data-theme="light"] {
+    --bg-canvas: #ede7da;
+    --bg-felt-glow: rgba(255, 252, 245, 0.85);
+    --bg-felt-edge: rgba(168, 155, 131, 0.35);
+    --bg-header: rgba(246, 242, 234, 0.94);
+    --bg-surface: #f7f3eb;
+    --bg-surface-alt: #f2ece0;
+    --bg-surface-active: #ffffff;
+    --bg-surface-solved: #edf5f0;
+    --bg-modal: #f8f5ef;
+    --bg-control: #e8e1d2;
+    --bg-control-hover: #ddd4c2;
+    --bg-key: #e4ddd0;
+    --bg-key-hover: #d5ccbc;
+    --bg-key-absent: #cfc7b8;
+
+    --border-subtle: rgba(20, 35, 29, 0.14);
+    --border-strong: rgba(20, 35, 29, 0.32);
+    --border-tile-empty: #bfb5a2;
+    --border-tile-empty-hover: #8f8471;
+    --border-key-absent: #bdb4a4;
+
+    --text-primary: #172720;
+    --text-heading: #101e18;
+    --text-secondary: #2e4239;
+    --text-muted: #53665d;
+    --text-key-absent: #6f695d;
+    --text-error: #b91c1c;
+    --text-warn: #9a5204;
+
+    --accent: #9e620d;
+    --accent-hover: #83500a;
+    --accent-ink: #ffffff;
+    --accent-soft-bg: #f3e6d0;
+    --accent-soft-border: rgba(158, 98, 13, 0.5);
+    --accent-soft-text: #744606;
+    --accent-ring: rgba(158, 98, 13, 0.28);
+
+    --tile-anchor-bg: #183027;
+    --tile-anchor-border: #0e1e18;
+    --tile-anchor-text: #f7f3eb;
+
+    --tile-empty-bg: #ffffff;
+    --tile-empty-active-bg: #fffdf8;
+    --tile-empty-text: #101e18;
+
+    --tile-absent-bg: #c9c1b2;
+    --tile-absent-border: #b3aa99;
+    --tile-absent-text: #3d3932;
+
+    --tile-exact-bg: #136f50;
+    --tile-exact-border: #0d523b;
+    --tile-exact-text: #ffffff;
+    --tile-exact-text-soft: #0f5c42;
+    --tile-exact-card-bg: rgba(19, 111, 80, 0.12);
+    --tile-exact-card-border: rgba(19, 111, 80, 0.45);
+
+    --tile-present-bg: #b4600e;
+    --tile-present-border: #8e4a09;
+    --tile-present-text: #ffffff;
+    --tile-present-text-soft: #964e0a;
+    --tile-present-card-bg: rgba(180, 96, 14, 0.12);
+    --tile-present-card-border: rgba(180, 96, 14, 0.45);
+
+    --diff-bg: rgba(158, 98, 13, 0.12);
+    --diff-border: #9e620d;
+    --diff-badge-bg: #9e620d;
+    --diff-badge-text: #ffffff;
+
+    --modal-backdrop: rgba(17, 29, 24, 0.56);
+    --chip-bg: #e7e0d2;
+    --chip-text: #1f3229;
+  }
+
+  /* Colorblind High-Contrast Palette (Blue Exact / Orange Shifted) */
+  [data-contrast="high"] {
+    --tile-exact-bg: #146ca4;
+    --tile-exact-border: #3898d4;
+    --tile-exact-text: #ffffff;
+    --tile-exact-text-soft: #5db8f5;
+    --tile-exact-card-bg: rgba(20, 108, 164, 0.25);
+    --tile-exact-card-border: rgba(56, 152, 212, 0.65);
+
+    --tile-present-bg: #d95f02;
+    --tile-present-border: #f58225;
+    --tile-present-text: #ffffff;
+    --tile-present-text-soft: #ff9c47;
+    --tile-present-card-bg: rgba(217, 95, 2, 0.25);
+    --tile-present-card-border: rgba(245, 130, 37, 0.65);
+  }
+
+  [data-theme="light"][data-contrast="high"] {
+    --tile-exact-bg: #0f5f94;
+    --tile-exact-border: #0a466e;
+    --tile-exact-text-soft: #0b4f7d;
+    --tile-exact-card-bg: rgba(15, 95, 148, 0.14);
+    --tile-exact-card-border: rgba(15, 95, 148, 0.55);
+
+    --tile-present-bg: #c95200;
+    --tile-present-border: #9c3f00;
+    --tile-present-text-soft: #a34300;
+    --tile-present-card-bg: rgba(201, 82, 0, 0.14);
+    --tile-present-card-border: rgba(201, 82, 0, 0.55);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow: hidden;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.table-surface {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 80% 60% at 50% 12%, var(--bg-felt-glow), transparent 72%),
+    radial-gradient(circle at 50% 100%, var(--bg-felt-edge), transparent 68%);
+}
+
+@keyframes tile-flip {
+  0% {
+    transform: perspective(600px) rotateX(0deg) scale(1);
+  }
+  45% {
+    transform: perspective(600px) rotateX(88deg) scale(0.97);
+  }
+  55% {
+    transform: perspective(600px) rotateX(-88deg) scale(0.97);
+  }
+  100% {
+    transform: perspective(600px) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes tile-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes rung-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes modal-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ambient-pan {
+  0% {
+    transform: scale(1.04) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: scale(1.07) translate3d(-12px, -6px, 0);
+  }
+  100% {
+    transform: scale(1.04) translate3d(0px, 0px, 0);
+  }
+}
+
+.animate-tile-flip {
+  animation: tile-flip 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-tile-pop {
+  animation: tile-pop 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-rung-shake {
+  animation: rung-shake 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-enter {
+  animation: modal-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ambient-pan {
+  animation: ambient-pan 28s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tile-flip,
+  .animate-tile-pop,
+  .animate-rung-shake,
+  .animate-modal-enter,
+  .animate-ambient-pan {
+    animation: none !important;
+    transition: none !important;
+  }
+}

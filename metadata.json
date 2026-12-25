@@ -1,0 +1,6 @@
+{
+  "name": "Lexilink",
+  "description": "A daily word-chain and tile-logic puzzle game with tactile card animations, a three-tier hint system, streak statistics, and spoiler-free result sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
