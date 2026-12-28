@@ -1,4 +1,10 @@
-import { PUZZLE_BANK, type PuzzleDefinition } from '../data/puzzles';
+import {
+  DIFFICULTY_META,
+  getPuzzlesByTier,
+  STANDARD_PUZZLES,
+  type DifficultyTier,
+  type PuzzleDefinition,
+} from '../data/puzzles';
 import { VALID_WORDS } from '../data/words';
 
 export type TileState = 'exact' | 'present' | 'absent' | 'empty' | 'anchor';
@@ -18,9 +24,17 @@ export interface RungHintState {
   revealedSlot?: { index: number; letter: string } | null;
 }
 
-export const MAX_GUESSES = 10;
-export const BRIDGE_COUNT = 4;
+export const EPOCH_DATE_KEY = '2026-01-01';
 const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
+
+export function getBridgeCount(words: string[]): number {
+  return Math.max(1, words.length - 2);
+}
+
+export function getMaxGuesses(tier: DifficultyTier, hardMode: boolean): number {
+  const meta = DIFFICULTY_META[tier];
+  return hardMode ? meta.hardGuesses : meta.normalGuesses;
+}
 
 export function getLocalDateKey(date: Date = new Date()): string {
   const y = date.getFullYear();
@@ -29,10 +43,13 @@ export function getLocalDateKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export function formatDisplayDate(dateKey: string): string {
+export function parseDateKey(dateKey: string): Date {
   const [y, m, d] = dateKey.split('-').map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1);
-  return dt.toLocaleDateString('en-US', {
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function formatDisplayDate(dateKey: string): string {
+  return parseDateKey(dateKey).toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
@@ -52,16 +69,20 @@ export function getDailyPuzzle(dateKey: string): {
   puzzle: PuzzleDefinition;
 } {
   const puzzleNumber = getDailyPuzzleNumber(dateKey);
-  const index = (puzzleNumber - 1) % PUZZLE_BANK.length;
+  const index = (puzzleNumber - 1) % STANDARD_PUZZLES.length;
   return {
     puzzleNumber,
-    puzzle: PUZZLE_BANK[index],
+    puzzle: STANDARD_PUZZLES[index],
   };
 }
 
-export function getPracticePuzzle(practiceIndex: number): PuzzleDefinition {
-  const safeIndex = ((practiceIndex % PUZZLE_BANK.length) + PUZZLE_BANK.length) % PUZZLE_BANK.length;
-  return PUZZLE_BANK[safeIndex];
+export function getPracticePuzzle(
+  tier: DifficultyTier,
+  practiceIndex: number
+): PuzzleDefinition {
+  const bank = getPuzzlesByTier(tier);
+  const safeIndex = ((practiceIndex % bank.length) + bank.length) % bank.length;
+  return bank[safeIndex];
 }
 
 export function hammingDistance(a: string, b: string): number {
@@ -89,6 +110,105 @@ export function countGoalMatches(word: string, goal: string): number {
     if (word[i] === goal[i]) count += 1;
   }
   return count;
+}
+
+export interface LiveDraftDiff {
+  referenceWord: string | null;
+  referenceLabel: 'above' | 'below' | null;
+  changedSlots: [boolean, boolean, boolean, boolean];
+  changedCountAbove: number | null;
+  changedCountBelow: number | null;
+  filledCount: number;
+  status: 'empty' | 'typing' | 'valid-step' | 'same' | 'too-many';
+}
+
+export function getLiveDraftDiff(
+  draftLetters: string[],
+  aboveWord: string | null,
+  belowWord: string | null
+): LiveDraftDiff {
+  const filledCount = draftLetters.filter((ch) => /^[A-Z]$/.test(ch)).length;
+  const referenceWord = aboveWord ?? belowWord ?? null;
+  const referenceLabel = aboveWord ? 'above' : belowWord ? 'below' : null;
+
+  const changedSlots: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+  let changedCountAbove: number | null = aboveWord ? 0 : null;
+  let changedCountBelow: number | null = belowWord ? 0 : null;
+
+  for (let i = 0; i < 4; i += 1) {
+    const ch = draftLetters[i];
+    if (!/^[A-Z]$/.test(ch)) continue;
+    if (aboveWord && ch !== aboveWord[i]) {
+      changedCountAbove = (changedCountAbove ?? 0) + 1;
+    }
+    if (belowWord && ch !== belowWord[i]) {
+      changedCountBelow = (changedCountBelow ?? 0) + 1;
+    }
+    if (referenceWord && ch !== referenceWord[i]) {
+      changedSlots[i] = true;
+    }
+  }
+
+  if (filledCount === 0 || !referenceWord) {
+    return {
+      referenceWord,
+      referenceLabel,
+      changedSlots,
+      changedCountAbove,
+      changedCountBelow,
+      filledCount,
+      status: filledCount === 0 ? 'empty' : 'typing',
+    };
+  }
+
+  const aboveBad = changedCountAbove !== null && changedCountAbove > 1;
+  const belowBad = changedCountBelow !== null && changedCountBelow > 1;
+  if (aboveBad || belowBad) {
+    return {
+      referenceWord,
+      referenceLabel,
+      changedSlots,
+      changedCountAbove,
+      changedCountBelow,
+      filledCount,
+      status: 'too-many',
+    };
+  }
+
+  if (filledCount === 4) {
+    const aboveOk = changedCountAbove === null || changedCountAbove === 1;
+    const belowOk = changedCountBelow === null || changedCountBelow === 1;
+    if (aboveOk && belowOk) {
+      return {
+        referenceWord,
+        referenceLabel,
+        changedSlots,
+        changedCountAbove,
+        changedCountBelow,
+        filledCount,
+        status: 'valid-step',
+      };
+    }
+    return {
+      referenceWord,
+      referenceLabel,
+      changedSlots,
+      changedCountAbove,
+      changedCountBelow,
+      filledCount,
+      status: 'same',
+    };
+  }
+
+  return {
+    referenceWord,
+    referenceLabel,
+    changedSlots,
+    changedCountAbove,
+    changedCountBelow,
+    filledCount,
+    status: 'typing',
+  };
 }
 
 export function evaluateGuess(
@@ -126,9 +246,10 @@ export function evaluateGuess(
 
 export function getNeighborWords(
   rungIndex: number,
-  solutionWords: [string, string, string, string, string, string],
+  solutionWords: string[],
   solvedRungs: boolean[]
 ): { above: string | null; below: string | null } {
+  const bridgeCount = getBridgeCount(solutionWords);
   const chainIdx = rungIndex + 1;
   const above =
     rungIndex === 0
@@ -138,8 +259,8 @@ export function getNeighborWords(
         : null;
 
   const below =
-    rungIndex === BRIDGE_COUNT - 1
-      ? solutionWords[5]
+    rungIndex === bridgeCount - 1
+      ? solutionWords[solutionWords.length - 1]
       : solvedRungs[rungIndex + 1]
         ? solutionWords[chainIdx + 1]
         : null;
@@ -155,9 +276,10 @@ export interface ValidationResult {
 export function validateRungSubmission(
   guess: string,
   rungIndex: number,
-  solutionWords: [string, string, string, string, string, string],
+  solutionWords: string[],
   solvedRungs: boolean[],
-  previousGuesses: RungGuess[]
+  previousGuesses: RungGuess[],
+  options?: { hardMode?: boolean }
 ): ValidationResult {
   const clean = guess.toUpperCase().trim();
   if (!/^[A-Z]{4}$/.test(clean)) {
@@ -182,6 +304,34 @@ export function validateRungSubmission(
       valid: false,
       error: `Must differ by exactly 1 letter from ${below}.`,
     };
+  }
+
+  if (options?.hardMode && previousGuesses.length > 0) {
+    const requiredExact: Record<number, string> = {};
+    const requiredPresent = new Set<string>();
+    for (const prev of previousGuesses) {
+      for (let i = 0; i < 4; i += 1) {
+        if (prev.states[i] === 'exact') requiredExact[i] = prev.word[i];
+        else if (prev.states[i] === 'present') requiredPresent.add(prev.word[i]);
+      }
+    }
+    for (const [idxStr, ch] of Object.entries(requiredExact)) {
+      const idx = Number(idxStr);
+      if (clean[idx] !== ch) {
+        return {
+          valid: false,
+          error: `Hard Mode: Slot ${idx + 1} must be ${ch}.`,
+        };
+      }
+    }
+    for (const ch of requiredPresent) {
+      if (!clean.includes(ch)) {
+        return {
+          valid: false,
+          error: `Hard Mode: Must include discovered letter ${ch}.`,
+        };
+      }
+    }
   }
 
   return { valid: true };
@@ -222,7 +372,7 @@ export function computeKeyboardStatesForRung(
 export function unlockNextHintTier(
   rungIndex: number,
   currentHint: RungHintState,
-  solutionWords: [string, string, string, string, string, string],
+  solutionWords: string[],
   guesses: RungGuess[],
   puzzleSeed: number
 ): RungHintState {
@@ -258,8 +408,9 @@ export function unlockNextHintTier(
     const candidates = alphabet.filter(
       (ch) => !targetSet.has(ch) && !alreadyDead.has(ch)
     );
-    // Deterministic pick of up to 6 dead letters
-    const rotated = candidates.map((_, idx) => candidates[(idx + puzzleSeed + rungIndex * 3) % candidates.length]);
+    const rotated = candidates.map(
+      (_, idx) => candidates[(idx + puzzleSeed + rungIndex * 3) % candidates.length]
+    );
     const uniquePick: string[] = [];
     for (const ch of rotated) {
       if (!uniquePick.includes(ch)) uniquePick.push(ch);
@@ -286,20 +437,15 @@ export function unlockNextHintTier(
   return currentHint;
 }
 
-const STATE_EMOJI: Record<TileState, string> = {
-  exact: '🟩',
-  present: '🟨',
-  absent: '⬛',
-  empty: '⬜',
-  anchor: '⬜',
-};
-
 export function buildShareGrid(params: {
-  mode: 'daily' | 'practice';
+  mode: 'daily' | 'archive' | 'practice';
   puzzleNumber: number;
   puzzle: PuzzleDefinition;
   won: boolean;
   totalGuesses: number;
+  maxGuesses: number;
+  hardMode: boolean;
+  highContrast: boolean;
   rungGuesses: RungGuess[][];
   rungHints: RungHintState[];
   currentStreak: number;
@@ -310,28 +456,63 @@ export function buildShareGrid(params: {
     puzzle,
     won,
     totalGuesses,
+    maxGuesses,
+    hardMode,
+    highContrast,
     rungGuesses,
     rungHints,
     currentStreak,
   } = params;
 
+  const emojiMap: Record<TileState, string> = highContrast
+    ? {
+        exact: '🟦',
+        present: '🟧',
+        absent: '⬛',
+        empty: '⬜',
+        anchor: '⬜',
+      }
+    : {
+        exact: '🟩',
+        present: '🟨',
+        absent: '⬛',
+        empty: '⬜',
+        anchor: '⬜',
+      };
+
   const totalHints = rungHints.reduce((acc, h) => acc + h.tier, 0);
-  const label = mode === 'daily' ? `LEXILINK #${puzzleNumber}` : `LEXILINK Practice`;
-  const scorePart = won ? `${totalGuesses}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
-  const hintPart = totalHints === 0 ? '0 Hints' : `${totalHints} ${totalHints === 1 ? 'Hint' : 'Hints'}`;
+  const hardStar = hardMode ? '*' : '';
+  const tierLabel = DIFFICULTY_META[puzzle.tier].label;
+
+  const label =
+    mode === 'daily'
+      ? `LEXILINK #${puzzleNumber}${hardStar}`
+      : mode === 'archive'
+        ? `LEXILINK Archive #${puzzleNumber}${hardStar}`
+        : `LEXILINK ${tierLabel}${hardStar}`;
+
+  const scorePart = won ? `${totalGuesses}/${maxGuesses}` : `X/${maxGuesses}`;
+  const hintPart = hardMode
+    ? 'Hard Mode'
+    : totalHints === 0
+      ? '0 Hints'
+      : `${totalHints} ${totalHints === 1 ? 'Hint' : 'Hints'}`;
   const header = `${label} · ${scorePart} · ${hintPart}`;
-  const endpoints = `${puzzle.words[0]} ➔ ${puzzle.words[5]}`;
+  const endpoints = `${puzzle.words[0]} ➔ ${puzzle.words[puzzle.words.length - 1]}`;
 
   const rows = rungGuesses.map((guesses, idx) => {
     const grids =
       guesses.length > 0
-        ? guesses.map((g) => g.states.map((s) => STATE_EMOJI[s]).join('')).join(' ')
+        ? guesses.map((g) => g.states.map((s) => emojiMap[s]).join('')).join(' ')
         : '⬜⬜⬜⬜';
-    const hintTag = rungHints[idx].tier > 0 ? ` · H${rungHints[idx].tier}` : '';
+    const hintTag = rungHints[idx]?.tier > 0 ? ` · H${rungHints[idx].tier}` : '';
     return `R${idx + 1} ${grids}${hintTag}`;
   });
 
-  const footer = mode === 'daily' ? `Streak: ${currentStreak}` : puzzle.title;
+  const footer =
+    mode === 'daily'
+      ? `Streak: ${currentStreak}`
+      : `${puzzle.title} (${DIFFICULTY_META[puzzle.tier].rungs} rungs)`;
 
   return [header, endpoints, '', ...rows, '', footer].join('\n');
 }

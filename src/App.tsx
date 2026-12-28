@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
+  Calendar,
+  Moon,
   Pause,
+  Sun,
   Trophy,
   Volume2,
   VolumeX,
@@ -10,6 +13,7 @@ import {
 import { ChainBoard } from './components/ChainBoard';
 import { HintPanel } from './components/HintPanel';
 import {
+  ArchiveModal,
   HowToPlayModal,
   PauseModal,
   StatsModal,
@@ -17,16 +21,23 @@ import {
 } from './components/Modals';
 import { TileKeyboard } from './components/TileKeyboard';
 import { TitleScreen } from './components/TitleScreen';
-import { PUZZLE_BANK } from './data/puzzles';
 import {
-  BRIDGE_COUNT,
+  DIFFICULTY_META,
+  getPuzzlesByTier,
+  STANDARD_PUZZLES,
+  type DifficultyTier,
+  type PuzzleDefinition,
+} from './data/puzzles';
+import {
   computeKeyboardStatesForRung,
   evaluateGuess,
+  getBridgeCount,
   getDailyPuzzle,
+  getDailyPuzzleNumber,
   getLocalDateKey,
+  getMaxGuesses,
   getNeighborWords,
   getPracticePuzzle,
-  MAX_GUESSES,
   unlockNextHintTier,
   validateRungSubmission,
   type RungGuess,
@@ -37,52 +48,83 @@ import {
   createEmptyHints,
   createEmptyRungGuesses,
   loadDailyProgress,
-  loadMuted,
+  loadPreferences,
   loadStats,
   recordDailyCompletion,
   recordPracticeWin,
   saveDailyProgress,
-  saveMuted,
+  savePreferences,
   type PlayerStats,
 } from './utils/storage';
 
 type GameScreen = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'ROUND_SUMMARY';
-type GameMode = 'daily' | 'practice';
+type GameMode = 'daily' | 'archive' | 'practice';
 
 export default function App() {
   const dateKey = useMemo(() => getLocalDateKey(), []);
   const dailyData = useMemo(() => getDailyPuzzle(dateKey), [dateKey]);
 
+  // Preferences
+  const prefs = useMemo(() => loadPreferences(), []);
+  const [muted, setMuted] = useState<boolean>(prefs.muted);
+  const [theme, setTheme] = useState<'dark' | 'light'>(prefs.theme);
+  const [highContrast, setHighContrast] = useState<boolean>(prefs.highContrast);
+  const [hardMode, setHardMode] = useState<boolean>(prefs.hardMode);
+
+  // Apply theme & contrast attributes to html root
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', theme);
+    if (highContrast) {
+      root.setAttribute('data-contrast', 'high');
+    } else {
+      root.removeAttribute('data-contrast');
+    }
+    savePreferences({ muted, theme, highContrast, hardMode });
+  }, [muted, theme, highContrast, hardMode]);
+
+  useEffect(() => {
+    soundEngine.setMuted(muted);
+  }, [muted]);
+
   const [screen, setScreen] = useState<GameScreen>('TITLE_MENU');
   const [mode, setMode] = useState<GameMode>('daily');
-  const [practiceIdx, setPracticeIdx] = useState<number>(() => {
-    const dailyOffset = (dailyData.puzzleNumber - 1) % PUZZLE_BANK.length;
-    return (dailyOffset + 7) % PUZZLE_BANK.length;
-  });
+  const [activeDateKey, setActiveDateKey] = useState<string>(dateKey);
+  const [selectedTier, setSelectedTier] = useState<DifficultyTier>('standard');
+  const [practiceIdx, setPracticeIdx] = useState<number>(0);
 
   const [stats, setStats] = useState<PlayerStats>(() => loadStats());
-  const [muted, setMuted] = useState<boolean>(() => {
-    const initial = loadMuted();
-    soundEngine.setMuted(initial);
-    return initial;
-  });
 
   const [showRules, setShowRules] = useState(false);
   const [showStats, setShowStats] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
+
+  // Active Puzzle derivation
+  const activePuzzle: PuzzleDefinition = useMemo(() => {
+    if (mode === 'daily') {
+      return dailyData.puzzle;
+    }
+    if (mode === 'archive') {
+      const pNum = getDailyPuzzleNumber(activeDateKey);
+      return STANDARD_PUZZLES[(pNum - 1) % STANDARD_PUZZLES.length];
+    }
+    return getPracticePuzzle(selectedTier, practiceIdx);
+  }, [mode, dailyData.puzzle, activeDateKey, selectedTier, practiceIdx]);
+
+  const solutionWords = activePuzzle.words;
+  const bridgeCount = getBridgeCount(solutionWords);
+  const maxGuesses = getMaxGuesses(activePuzzle.tier, hardMode);
 
   // Active Puzzle State
   const [rungGuesses, setRungGuesses] = useState<RungGuess[][]>(() =>
-    createEmptyRungGuesses()
+    createEmptyRungGuesses(bridgeCount)
   );
   const [rungHints, setRungHints] = useState<RungHintState[]>(() =>
-    createEmptyHints()
+    createEmptyHints(bridgeCount)
   );
-  const [solvedRungs, setSolvedRungs] = useState<boolean[]>([
-    false,
-    false,
-    false,
-    false,
-  ]);
+  const [solvedRungs, setSolvedRungs] = useState<boolean[]>(() =>
+    Array.from({ length: bridgeCount }, () => false)
+  );
   const [totalGuesses, setTotalGuesses] = useState(0);
   const [gameStatus, setGameStatus] = useState<'playing' | 'won' | 'lost'>('playing');
 
@@ -109,16 +151,11 @@ export default function App() {
 
   const summaryTimerRef = useRef<number | null>(null);
 
-  const activePuzzle =
-    mode === 'daily' ? dailyData.puzzle : getPracticePuzzle(practiceIdx);
-  const solutionWords = activePuzzle.words;
-
   const dailySaved = screen === 'TITLE_MENU' ? loadDailyProgress(dateKey) : null;
   const dailyTitleStatus: 'new' | 'playing' | 'won' | 'lost' = dailySaved
     ? dailySaved.status
     : 'new';
 
-  // Helper to build fresh draft for a rung (respecting Tier 3 revealed slot)
   const buildDraftForRung = useCallback(
     (rungIdx: number, hints: RungHintState[]): string[] => {
       const next = ['', '', '', ''];
@@ -145,40 +182,47 @@ export default function App() {
     []
   );
 
-  const startDailyPuzzle = useCallback(() => {
-    if (summaryTimerRef.current) {
-      window.clearTimeout(summaryTimerRef.current);
-      summaryTimerRef.current = null;
-    }
-    setMode('daily');
-    const saved = loadDailyProgress(dateKey);
-    if (saved) {
-      setRungGuesses(saved.rungGuesses);
-      setRungHints(saved.rungHints);
-      setSolvedRungs(saved.solvedRungs);
-      setTotalGuesses(saved.totalGuesses);
-      setGameStatus(saved.status);
-      const firstUnsolved = saved.solvedRungs.findIndex((s) => !s);
-      const nextRung = firstUnsolved === -1 ? 0 : firstUnsolved;
-      setActiveRung(nextRung);
-      const draft = buildDraftForRung(nextRung, saved.rungHints);
-      setDraftLetters(draft);
-      setActiveSlot(findFirstOpenSlot(draft, saved.rungHints, nextRung));
-      setStatusMessage(
-        saved.status === 'won'
-          ? 'Daily chain completed.'
-          : saved.status === 'lost'
-            ? 'Out of guesses for today.'
-            : `Rung ${nextRung + 1} selected.`
-      );
-      setIsErrorMsg(false);
-      setScreen(saved.status === 'playing' ? 'PLAYING' : 'ROUND_SUMMARY');
-    } else {
-      const emptyGuesses = createEmptyRungGuesses();
-      const emptyHints = createEmptyHints();
+  const loadPuzzleSession = useCallback(
+    (targetPuzzle: PuzzleDefinition, targetMode: GameMode, targetDateKey?: string) => {
+      if (summaryTimerRef.current) {
+        window.clearTimeout(summaryTimerRef.current);
+        summaryTimerRef.current = null;
+      }
+      const bCount = getBridgeCount(targetPuzzle.words);
+      const dKey = targetDateKey || dateKey;
+
+      if (targetMode === 'daily') {
+        const saved = loadDailyProgress(dKey);
+        if (saved) {
+          setRungGuesses(saved.rungGuesses);
+          setRungHints(saved.rungHints);
+          setSolvedRungs(saved.solvedRungs);
+          setTotalGuesses(saved.totalGuesses);
+          setGameStatus(saved.status);
+          const firstUnsolved = saved.solvedRungs.findIndex((s) => !s);
+          const nextRung = firstUnsolved === -1 ? 0 : firstUnsolved;
+          setActiveRung(nextRung);
+          const draft = buildDraftForRung(nextRung, saved.rungHints);
+          setDraftLetters(draft);
+          setActiveSlot(findFirstOpenSlot(draft, saved.rungHints, nextRung));
+          setStatusMessage(
+            saved.status === 'won'
+              ? 'Daily chain completed.'
+              : saved.status === 'lost'
+                ? 'Out of guesses.'
+                : `Rung ${nextRung + 1} selected.`
+          );
+          setIsErrorMsg(false);
+          setScreen(saved.status === 'playing' ? 'PLAYING' : 'ROUND_SUMMARY');
+          return;
+        }
+      }
+
+      const emptyGuesses = createEmptyRungGuesses(bCount);
+      const emptyHints = createEmptyHints(bCount);
       setRungGuesses(emptyGuesses);
       setRungHints(emptyHints);
-      setSolvedRungs([false, false, false, false]);
+      setSolvedRungs(Array.from({ length: bCount }, () => false));
       setTotalGuesses(0);
       setGameStatus('playing');
       setActiveRung(0);
@@ -187,46 +231,40 @@ export default function App() {
       setStatusMessage('Fill Rung 1 by changing 1 letter from Start.');
       setIsErrorMsg(false);
       setScreen('PLAYING');
-    }
-  }, [buildDraftForRung, dateKey, findFirstOpenSlot]);
-
-  const launchPracticeAt = useCallback(
-    (index: number) => {
-      if (summaryTimerRef.current) {
-        window.clearTimeout(summaryTimerRef.current);
-        summaryTimerRef.current = null;
-      }
-      const emptyGuesses = createEmptyRungGuesses();
-      const emptyHints = createEmptyHints();
-      setMode('practice');
-      setPracticeIdx(index);
-      setRungGuesses(emptyGuesses);
-      setRungHints(emptyHints);
-      setSolvedRungs([false, false, false, false]);
-      setTotalGuesses(0);
-      setGameStatus('playing');
-      setActiveRung(0);
-      setActiveSlot(0);
-      setDraftLetters(['', '', '', '']);
-      setStatusMessage('Practice chain ready. Change 1 letter per rung.');
-      setIsErrorMsg(false);
-      setScreen('PLAYING');
     },
-    []
+    [buildDraftForRung, dateKey, findFirstOpenSlot]
+  );
+
+  const startDailyPuzzle = useCallback(() => {
+    setMode('daily');
+    setActiveDateKey(dateKey);
+    loadPuzzleSession(dailyData.puzzle, 'daily', dateKey);
+  }, [dailyData.puzzle, dateKey, loadPuzzleSession]);
+
+  const startArchivePuzzle = useCallback(
+    (dKey: string) => {
+      setMode('archive');
+      setActiveDateKey(dKey);
+      const pNum = getDailyPuzzleNumber(dKey);
+      const pDef = STANDARD_PUZZLES[(pNum - 1) % STANDARD_PUZZLES.length];
+      loadPuzzleSession(pDef, 'archive', dKey);
+    },
+    [loadPuzzleSession]
   );
 
   const startPracticeMode = useCallback(() => {
-    launchPracticeAt(practiceIdx);
-  }, [launchPracticeAt, practiceIdx]);
+    setMode('practice');
+    const pDef = getPracticePuzzle(selectedTier, practiceIdx);
+    loadPuzzleSession(pDef, 'practice');
+  }, [loadPuzzleSession, practiceIdx, selectedTier]);
 
   const nextPracticePuzzle = useCallback(() => {
-    const dailyOffset = (dailyData.puzzleNumber - 1) % PUZZLE_BANK.length;
-    let nextIdx = (practiceIdx + 1) % PUZZLE_BANK.length;
-    if (nextIdx === dailyOffset) {
-      nextIdx = (nextIdx + 1) % PUZZLE_BANK.length;
-    }
-    launchPracticeAt(nextIdx);
-  }, [dailyData.puzzleNumber, launchPracticeAt, practiceIdx]);
+    const bank = getPuzzlesByTier(selectedTier);
+    const nextIdx = (practiceIdx + 1) % bank.length;
+    setPracticeIdx(nextIdx);
+    const pDef = bank[nextIdx];
+    loadPuzzleSession(pDef, 'practice');
+  }, [loadPuzzleSession, practiceIdx, selectedTier]);
 
   const persistDaily = useCallback(
     (
@@ -238,7 +276,7 @@ export default function App() {
     ) => {
       if (mode !== 'daily') return;
       saveDailyProgress({
-        dateKey,
+        dateKey: activeDateKey,
         puzzleNumber: dailyData.puzzleNumber,
         rungGuesses: nextGuesses,
         rungHints: nextHints,
@@ -247,14 +285,24 @@ export default function App() {
         status: nextStatus,
       });
     },
-    [dailyData.puzzleNumber, dateKey, mode]
+    [activeDateKey, dailyData.puzzleNumber, mode]
   );
 
   const handleToggleMute = () => {
     const next = !muted;
     setMuted(next);
-    soundEngine.setMuted(next);
-    saveMuted(next);
+  };
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const handleToggleHighContrast = () => {
+    setHighContrast((prev) => !prev);
+  };
+
+  const handleToggleHardMode = () => {
+    setHardMode((prev) => !prev);
   };
 
   const handleSelectRung = useCallback(
@@ -311,7 +359,6 @@ export default function App() {
       setPopSlot({ rung: activeRung, slot: targetSlot, key: Date.now() });
       setIsErrorMsg(false);
 
-      // Advance cursor to next unlocked empty slot (or next slot)
       let nextSlot = targetSlot;
       for (let step = 1; step <= 4; step += 1) {
         const candidate = (targetSlot + step) % 4;
@@ -375,8 +422,10 @@ export default function App() {
       }
       setDraftLetters(letters);
       setIsErrorMsg(false);
-      // Focus the slot most likely to change (first slot different from Tier 3 or slot 0)
-      if (rungHints[activeRung]?.mutatedSlot !== null && rungHints[activeRung]?.mutatedSlot !== undefined) {
+      if (
+        rungHints[activeRung]?.mutatedSlot !== null &&
+        rungHints[activeRung]?.mutatedSlot !== undefined
+      ) {
         const mSlot = rungHints[activeRung].mutatedSlot as number;
         if (mSlot !== rev?.index) {
           setActiveSlot(mSlot);
@@ -460,7 +509,8 @@ export default function App() {
       activeRung,
       solutionWords,
       solvedRungs,
-      rungGuesses[activeRung]
+      rungGuesses[activeRung],
+      { hardMode }
     );
 
     if (!validation.valid) {
@@ -492,7 +542,7 @@ export default function App() {
     states.forEach((st, idx) => soundEngine.playTileFlip(st, idx));
 
     const allSolved = nextSolved.every(Boolean);
-    const outOfGuesses = !allSolved && nextTotalGuesses >= MAX_GUESSES;
+    const outOfGuesses = !allSolved && nextTotalGuesses >= maxGuesses;
     const nextStatus: 'playing' | 'won' | 'lost' = allSolved
       ? 'won'
       : outOfGuesses
@@ -504,7 +554,7 @@ export default function App() {
 
     if (allSolved) {
       soundEngine.playVictory();
-      setStatusMessage('Chain complete! All four bridge rungs solved.');
+      setStatusMessage('Chain complete! All bridge rungs solved.');
       setIsErrorMsg(false);
       const hintsUsed = rungHints.reduce((acc, h) => acc + h.tier, 0);
       if (mode === 'daily') {
@@ -532,10 +582,9 @@ export default function App() {
       }, 700);
     } else if (isExactMatch) {
       soundEngine.playRungSolved();
-      // Auto-advance to next unsolved rung
       let nextIdx = -1;
-      for (let step = 1; step <= BRIDGE_COUNT; step += 1) {
-        const cand = (activeRung + step) % BRIDGE_COUNT;
+      for (let step = 1; step <= bridgeCount; step += 1) {
+        const cand = (activeRung + step) % bridgeCount;
         if (!nextSolved[cand]) {
           nextIdx = cand;
           break;
@@ -559,11 +608,14 @@ export default function App() {
     }
   }, [
     activeRung,
+    bridgeCount,
     buildDraftForRung,
     dateKey,
     draftLetters,
     findFirstOpenSlot,
     gameStatus,
+    hardMode,
+    maxGuesses,
     mode,
     persistDaily,
     rungGuesses,
@@ -574,15 +626,16 @@ export default function App() {
     totalGuesses,
   ]);
 
-  // Global Keyboard Navigation during Active Play & Pause
+  // Global Keyboard Navigation
   useEffect(() => {
     if (screen === 'TITLE_MENU') return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (showRules || showStats) {
+      if (showRules || showStats || showArchive) {
         if (e.key === 'Escape') {
           setShowRules(false);
           setShowStats(false);
+          setShowArchive(false);
         }
         return;
       }
@@ -605,8 +658,8 @@ export default function App() {
       if (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const dir = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;
-        for (let step = 1; step <= BRIDGE_COUNT; step += 1) {
-          const cand = (activeRung + step * dir + BRIDGE_COUNT) % BRIDGE_COUNT;
+        for (let step = 1; step <= bridgeCount; step += 1) {
+          const cand = (activeRung + step * dir + bridgeCount) % bridgeCount;
           if (!solvedRungs[cand]) {
             handleSelectRung(cand);
             break;
@@ -658,6 +711,7 @@ export default function App() {
   }, [
     activeRung,
     activeSlot,
+    bridgeCount,
     gameStatus,
     handleBackspace,
     handleLetter,
@@ -666,6 +720,7 @@ export default function App() {
     handleUnlockHint,
     rungHints,
     screen,
+    showArchive,
     showRules,
     showStats,
     solvedRungs,
@@ -705,29 +760,41 @@ export default function App() {
           puzzleNumber={dailyData.puzzleNumber}
           dailyStatus={dailyTitleStatus}
           stats={stats}
+          selectedTier={selectedTier}
+          hardMode={hardMode}
+          theme={theme}
+          highContrast={highContrast}
+          onSelectTier={setSelectedTier}
+          onToggleHardMode={handleToggleHardMode}
+          onToggleTheme={handleToggleTheme}
+          onToggleHighContrast={handleToggleHighContrast}
           onStartDaily={startDailyPuzzle}
           onStartPractice={startPracticeMode}
+          onOpenArchive={() => setShowArchive(true)}
           onOpenHowToPlay={() => setShowRules(true)}
           onOpenStats={() => setShowStats(true)}
         />
       ) : (
-        <div className="h-screen w-screen overflow-hidden baize-surface text-[#F4F1EA] flex flex-col">
-          {/* Compact Top Perimeter HUD */}
-          <header className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#081611]/85 px-4 sm:px-6">
+        <div className="h-screen w-screen overflow-hidden table-surface text-[var(--text-primary)] flex flex-col">
+          {/* Top Perimeter HUD */}
+          <header className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-4 sm:px-6">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setScreen('TITLE_MENU')}
-                className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#F8F5EE] hover:text-[#E5B85C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--text-heading)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Lexilink
               </button>
-              <div className="hidden sm:flex items-center gap-2 text-xs text-[#A9BAB1] tabular-nums truncate">
+              <div className="hidden sm:flex items-center gap-2 text-xs text-[var(--text-muted)] tabular-nums truncate">
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular text-[#E5B85C]">
+                <span className="font-mono-tabular text-[var(--accent)]">
                   {mode === 'daily'
                     ? `Daily #${dailyData.puzzleNumber}`
-                    : `Practice #${activePuzzle.id}`}
+                    : mode === 'archive'
+                      ? `Archive #${getDailyPuzzleNumber(activeDateKey)}`
+                      : `${DIFFICULTY_META[selectedTier].label} Practice`}
+                  {hardMode && ' *'}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{activePuzzle.title}</span>
@@ -735,17 +802,17 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-3 sm:gap-5 shrink-0">
-              <div className="flex items-center gap-2 text-xs sm:text-sm text-[#D8E2DC] tabular-nums">
+              <div className="flex items-center gap-2 text-xs sm:text-sm text-[var(--text-secondary)] tabular-nums">
                 <span>
                   Guesses{' '}
-                  <strong className="font-mono-tabular text-[#F8F5EE]">
-                    {totalGuesses}/{MAX_GUESSES}
+                  <strong className="font-mono-tabular text-[var(--text-heading)]">
+                    {totalGuesses}/{maxGuesses}
                   </strong>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="hidden md:inline">
                   Hints{' '}
-                  <strong className="font-mono-tabular text-[#E5B85C]">
+                  <strong className="font-mono-tabular text-[var(--accent)]">
                     {totalHintsUsed}
                   </strong>
                 </span>
@@ -754,7 +821,7 @@ export default function App() {
                 </span>
                 <span className="hidden md:inline">
                   Streak{' '}
-                  <strong className="font-mono-tabular text-[#F8F5EE]">
+                  <strong className="font-mono-tabular text-[var(--text-heading)]">
                     {stats.currentStreak}
                   </strong>
                 </span>
@@ -763,9 +830,29 @@ export default function App() {
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={handleToggleTheme}
+                  aria-label="Toggle theme"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer"
+                >
+                  {theme === 'dark' ? (
+                    <Sun className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                  ) : (
+                    <Moon className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowArchive(true)}
+                  aria-label="Archive calendar"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer"
+                >
+                  <Calendar className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowRules(true)}
                   aria-label="How to Play"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#10261E] text-[#D8E2DC] hover:border-white/30 hover:bg-[#17362B] transition-colors cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer"
                 >
                   <BookOpen className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -773,7 +860,7 @@ export default function App() {
                   type="button"
                   onClick={() => setShowStats(true)}
                   aria-label="Statistics"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#10261E] text-[#D8E2DC] hover:border-white/30 hover:bg-[#17362B] transition-colors cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer"
                 >
                   <BarChart3 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -781,19 +868,19 @@ export default function App() {
                   type="button"
                   onClick={handleToggleMute}
                   aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#10261E] text-[#D8E2DC] hover:border-white/30 hover:bg-[#17362B] transition-colors cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer"
                 >
                   {muted ? (
-                    <VolumeX className="h-4 w-4 text-[#9DB0A6]" aria-hidden="true" />
+                    <VolumeX className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
                   ) : (
-                    <Volume2 className="h-4 w-4 text-[#E5B85C]" aria-hidden="true" />
+                    <Volume2 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setScreen('PAUSED')}
                   aria-label="Pause game"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#10261E] text-[#D8E2DC] hover:border-white/30 hover:bg-[#17362B] transition-colors cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer"
                 >
                   <Pause className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -801,9 +888,8 @@ export default function App() {
             </div>
           </header>
 
-          {/* Main Unobstructed Playfield */}
+          {/* Main Playfield */}
           <main className="flex-1 flex flex-col justify-between overflow-y-auto px-3 py-3 sm:px-6 sm:py-4">
-            {/* 6-Card Chain Board */}
             <div className="my-auto flex flex-col items-center gap-2.5 w-full">
               <ChainBoard
                 solutionWords={solutionWords}
@@ -821,23 +907,21 @@ export default function App() {
                 onSelectSlot={handleSelectSlot}
               />
 
-              {/* Live Feedback Message */}
               <div
                 aria-live="polite"
                 className={`min-h-[24px] text-center text-xs sm:text-sm font-medium ${
-                  isErrorMsg ? 'text-[#FCA5A5]' : 'text-[#C7D3CC]'
+                  isErrorMsg ? 'text-[var(--text-error)]' : 'text-[var(--text-secondary)]'
                 }`}
               >
                 {statusMessage}
               </div>
 
-              {/* Controls: Either Summary Trigger (when finished) or Hint & Keyboard Tray */}
               {gameStatus !== 'playing' ? (
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => setScreen('ROUND_SUMMARY')}
-                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#E5B85C] px-5 py-2.5 text-sm font-semibold text-[#0B1C16] hover:bg-[#ECC676] transition-colors cursor-pointer"
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
                   >
                     <Trophy className="h-4 w-4" aria-hidden="true" />
                     <span>View Summary &amp; Share</span>
@@ -845,9 +929,9 @@ export default function App() {
                   <button
                     type="button"
                     onClick={nextPracticePuzzle}
-                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-white/15 bg-[#153127] px-5 py-2.5 text-sm font-medium text-[#F4F1EA] hover:border-white/30 hover:bg-[#1D4235] transition-colors cursor-pointer"
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control)] transition-colors cursor-pointer"
                   >
-                    <span>Play Practice Chain</span>
+                    <span>Practice Chain</span>
                   </button>
                 </div>
               ) : (
@@ -882,7 +966,7 @@ export default function App() {
         <PauseModal
           mode={mode}
           onResume={() => setScreen('PLAYING')}
-          onRestartPractice={() => launchPracticeAt(practiceIdx)}
+          onRestartPractice={() => loadPuzzleSession(activePuzzle, mode, activeDateKey)}
           onReturnTitle={() => setScreen('TITLE_MENU')}
         />
       )}
@@ -890,10 +974,13 @@ export default function App() {
       {screen === 'ROUND_SUMMARY' && (
         <SummaryModal
           mode={mode}
-          puzzleNumber={dailyData.puzzleNumber}
+          puzzleNumber={getDailyPuzzleNumber(activeDateKey)}
           puzzle={activePuzzle}
           won={gameStatus === 'won'}
           totalGuesses={totalGuesses}
+          maxGuesses={maxGuesses}
+          hardMode={hardMode}
+          highContrast={highContrast}
           rungGuesses={rungGuesses}
           rungHints={rungHints}
           stats={stats}
@@ -905,6 +992,13 @@ export default function App() {
 
       {showRules && <HowToPlayModal onClose={() => setShowRules(false)} />}
       {showStats && <StatsModal stats={stats} onClose={() => setShowStats(false)} />}
+      {showArchive && (
+        <ArchiveModal
+          currentDateKey={dateKey}
+          onSelectArchiveDate={startArchivePuzzle}
+          onClose={() => setShowArchive(false)}
+        />
+      )}
     </>
   );
 }

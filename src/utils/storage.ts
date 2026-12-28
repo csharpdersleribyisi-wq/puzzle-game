@@ -1,4 +1,4 @@
-import { BRIDGE_COUNT, type RungGuess, type RungHintState } from './gameLogic';
+import type { RungGuess, RungHintState } from './gameLogic';
 
 export interface DailyProgress {
   dateKey: string;
@@ -22,12 +22,15 @@ export interface PlayerStats {
   practiceSolved: number;
 }
 
-const DAILY_KEY = 'lexilink_daily_v1';
-const STATS_KEY = 'lexilink_stats_v1';
+const DAILY_KEY_PREFIX = 'lexilink_daily_v2_';
+const STATS_KEY = 'lexilink_stats_v2';
 const MUTE_KEY = 'lexilink_muted_v1';
+const THEME_KEY = 'lexilink_theme_v1';
+const CONTRAST_KEY = 'lexilink_contrast_v1';
+const HARD_MODE_KEY = 'lexilink_hardmode_v1';
 
-export function createEmptyHints(): RungHintState[] {
-  return Array.from({ length: BRIDGE_COUNT }, () => ({
+export function createEmptyHints(bridgeCount: number): RungHintState[] {
+  return Array.from({ length: bridgeCount }, () => ({
     tier: 0,
     mutatedSlot: null,
     prunedLetters: [],
@@ -35,33 +38,48 @@ export function createEmptyHints(): RungHintState[] {
   }));
 }
 
-export function createEmptyRungGuesses(): RungGuess[][] {
-  return Array.from({ length: BRIDGE_COUNT }, () => []);
+export function createEmptyRungGuesses(bridgeCount: number): RungGuess[][] {
+  return Array.from({ length: bridgeCount }, () => []);
 }
 
-export function loadMuted(): boolean {
+export function loadPreferences(): {
+  muted: boolean;
+  theme: 'dark' | 'light';
+  highContrast: boolean;
+  hardMode: boolean;
+} {
   try {
-    return localStorage.getItem(MUTE_KEY) === 'true';
+    const muted = localStorage.getItem(MUTE_KEY) === 'true';
+    const theme = (localStorage.getItem(THEME_KEY) as 'dark' | 'light') || 'dark';
+    const highContrast = localStorage.getItem(CONTRAST_KEY) === 'true';
+    const hardMode = localStorage.getItem(HARD_MODE_KEY) === 'true';
+    return { muted, theme, highContrast, hardMode };
   } catch {
-    return false;
+    return { muted: false, theme: 'dark', highContrast: false, hardMode: false };
   }
 }
 
-export function saveMuted(muted: boolean): void {
+export function savePreferences(prefs: {
+  muted: boolean;
+  theme: 'dark' | 'light';
+  highContrast: boolean;
+  hardMode: boolean;
+}): void {
   try {
-    localStorage.setItem(MUTE_KEY, String(muted));
+    localStorage.setItem(MUTE_KEY, String(prefs.muted));
+    localStorage.setItem(THEME_KEY, prefs.theme);
+    localStorage.setItem(CONTRAST_KEY, String(prefs.highContrast));
+    localStorage.setItem(HARD_MODE_KEY, String(prefs.hardMode));
   } catch {
-    // ignore storage errors
+    // ignore
   }
 }
 
 export function loadDailyProgress(dateKey: string): DailyProgress | null {
   try {
-    const raw = localStorage.getItem(DAILY_KEY);
+    const raw = localStorage.getItem(DAILY_KEY_PREFIX + dateKey);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as DailyProgress;
-    if (parsed.dateKey !== dateKey) return null;
-    return parsed;
+    return JSON.parse(raw) as DailyProgress;
   } catch {
     return null;
   }
@@ -69,9 +87,12 @@ export function loadDailyProgress(dateKey: string): DailyProgress | null {
 
 export function saveDailyProgress(progress: DailyProgress): void {
   try {
-    localStorage.setItem(DAILY_KEY, JSON.stringify(progress));
+    localStorage.setItem(
+      DAILY_KEY_PREFIX + progress.dateKey,
+      JSON.stringify(progress)
+    );
   } catch {
-    // ignore storage errors
+    // ignore
   }
 }
 
@@ -83,7 +104,7 @@ export function getDefaultStats(): PlayerStats {
     maxStreak: 0,
     lastCompletedDate: null,
     lastWonDate: null,
-    guessDistribution: { 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0 },
+    guessDistribution: { 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0, 12: 0 },
     totalHintsUsed: 0,
     practiceSolved: 0,
   };
@@ -137,7 +158,7 @@ export function recordDailyCompletion(
 
   const nextDist = { ...stats.guessDistribution };
   if (won) {
-    const bucket = Math.min(10, Math.max(4, totalGuesses));
+    const bucket = Math.min(12, Math.max(4, totalGuesses));
     nextDist[bucket] = (nextDist[bucket] || 0) + 1;
   }
 
@@ -156,7 +177,7 @@ export function recordDailyCompletion(
   try {
     localStorage.setItem(STATS_KEY, JSON.stringify(next));
   } catch {
-    // ignore storage errors
+    // ignore
   }
 
   return next;
@@ -170,7 +191,7 @@ export function recordPracticeWin(stats: PlayerStats): PlayerStats {
   try {
     localStorage.setItem(STATS_KEY, JSON.stringify(next));
   } catch {
-    // ignore storage errors
+    // ignore
   }
   return next;
 }
