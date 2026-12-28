@@ -1,3 +1,4 @@
+import type { DifficultyTier } from '../data/puzzles';
 import type { RungGuess, RungHintState } from './gameLogic';
 
 export interface DailyProgress {
@@ -8,6 +9,14 @@ export interface DailyProgress {
   solvedRungs: boolean[];
   status: 'playing' | 'won' | 'lost';
   totalGuesses: number;
+  hardMode?: boolean;
+  isArchive?: boolean;
+}
+
+export interface PracticeTierStats {
+  played: number;
+  won: number;
+  bestGuesses: number | null;
 }
 
 export interface PlayerStats {
@@ -20,6 +29,15 @@ export interface PlayerStats {
   guessDistribution: Record<number, number>;
   totalHintsUsed: number;
   practiceSolved: number;
+  // Separate Hard Mode daily stats
+  hardGamesPlayed: number;
+  hardGamesWon: number;
+  hardCurrentStreak: number;
+  hardMaxStreak: number;
+  hardLastWonDate: string | null;
+  hardGuessDistribution: Record<number, number>;
+  // Separate Practice difficulty tier stats
+  practiceByTier: Record<DifficultyTier, PracticeTierStats>;
 }
 
 const DAILY_KEY_PREFIX = 'lexilink_daily_v2_';
@@ -71,7 +89,7 @@ export function savePreferences(prefs: {
     localStorage.setItem(CONTRAST_KEY, String(prefs.highContrast));
     localStorage.setItem(HARD_MODE_KEY, String(prefs.hardMode));
   } catch {
-    // ignore
+    // ignore storage errors
   }
 }
 
@@ -92,8 +110,30 @@ export function saveDailyProgress(progress: DailyProgress): void {
       JSON.stringify(progress)
     );
   } catch {
-    // ignore
+    // ignore storage errors
   }
+}
+
+export function listAllDailyProgress(): Record<string, DailyProgress> {
+  const map: Record<string, DailyProgress> = {};
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(DAILY_KEY_PREFIX)) continue;
+      const dateKey = key.slice(DAILY_KEY_PREFIX.length);
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as DailyProgress;
+      map[dateKey] = parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return map;
+}
+
+function emptyDist(): Record<number, number> {
+  return { 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0, 12: 0 };
 }
 
 export function getDefaultStats(): PlayerStats {
@@ -104,9 +144,20 @@ export function getDefaultStats(): PlayerStats {
     maxStreak: 0,
     lastCompletedDate: null,
     lastWonDate: null,
-    guessDistribution: { 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0, 12: 0 },
+    guessDistribution: emptyDist(),
     totalHintsUsed: 0,
     practiceSolved: 0,
+    hardGamesPlayed: 0,
+    hardGamesWon: 0,
+    hardCurrentStreak: 0,
+    hardMaxStreak: 0,
+    hardLastWonDate: null,
+    hardGuessDistribution: emptyDist(),
+    practiceByTier: {
+      quick: { played: 0, won: 0, bestGuesses: null },
+      standard: { played: 0, won: 0, bestGuesses: null },
+      expert: { played: 0, won: 0, bestGuesses: null },
+    },
   };
 }
 
@@ -115,12 +166,31 @@ export function loadStats(): PlayerStats {
     const raw = localStorage.getItem(STATS_KEY);
     if (!raw) return getDefaultStats();
     const parsed = JSON.parse(raw) as Partial<PlayerStats>;
+    const defaults = getDefaultStats();
     return {
-      ...getDefaultStats(),
+      ...defaults,
       ...parsed,
       guessDistribution: {
-        ...getDefaultStats().guessDistribution,
+        ...defaults.guessDistribution,
         ...(parsed.guessDistribution || {}),
+      },
+      hardGuessDistribution: {
+        ...defaults.hardGuessDistribution,
+        ...(parsed.hardGuessDistribution || {}),
+      },
+      practiceByTier: {
+        quick: {
+          ...defaults.practiceByTier.quick,
+          ...(parsed.practiceByTier?.quick || {}),
+        },
+        standard: {
+          ...defaults.practiceByTier.standard,
+          ...(parsed.practiceByTier?.standard || {}),
+        },
+        expert: {
+          ...defaults.practiceByTier.expert,
+          ...(parsed.practiceByTier?.expert || {}),
+        },
       },
     };
   } catch {
@@ -141,7 +211,8 @@ export function recordDailyCompletion(
   dateKey: string,
   won: boolean,
   totalGuesses: number,
-  hintsUsed: number
+  hintsUsed: number,
+  hardMode: boolean
 ): PlayerStats {
   if (stats.lastCompletedDate === dateKey) {
     return stats;
@@ -162,6 +233,32 @@ export function recordDailyCompletion(
     nextDist[bucket] = (nextDist[bucket] || 0) + 1;
   }
 
+  // Hard Mode tracking
+  let hardGamesPlayed = stats.hardGamesPlayed;
+  let hardGamesWon = stats.hardGamesWon;
+  let hardCurrentStreak = stats.hardCurrentStreak;
+  let hardMaxStreak = stats.hardMaxStreak;
+  let hardLastWonDate = stats.hardLastWonDate;
+  const hardGuessDistribution = { ...stats.hardGuessDistribution };
+
+  if (hardMode) {
+    hardGamesPlayed += 1;
+    if (won) {
+      hardGamesWon += 1;
+      if (hardLastWonDate && isYesterday(hardLastWonDate, dateKey)) {
+        hardCurrentStreak += 1;
+      } else {
+        hardCurrentStreak = 1;
+      }
+      hardMaxStreak = Math.max(hardMaxStreak, hardCurrentStreak);
+      hardLastWonDate = dateKey;
+      const bucket = Math.min(12, Math.max(4, totalGuesses));
+      hardGuessDistribution[bucket] = (hardGuessDistribution[bucket] || 0) + 1;
+    } else {
+      hardCurrentStreak = 0;
+    }
+  }
+
   const next: PlayerStats = {
     ...stats,
     gamesPlayed: stats.gamesPlayed + 1,
@@ -172,26 +269,52 @@ export function recordDailyCompletion(
     lastWonDate: won ? dateKey : stats.lastWonDate,
     guessDistribution: nextDist,
     totalHintsUsed: stats.totalHintsUsed + hintsUsed,
+    hardGamesPlayed,
+    hardGamesWon,
+    hardCurrentStreak,
+    hardMaxStreak,
+    hardLastWonDate,
+    hardGuessDistribution,
   };
 
   try {
     localStorage.setItem(STATS_KEY, JSON.stringify(next));
   } catch {
-    // ignore
+    // ignore storage errors
   }
 
   return next;
 }
 
-export function recordPracticeWin(stats: PlayerStats): PlayerStats {
+export function recordPracticeCompletion(
+  stats: PlayerStats,
+  tier: DifficultyTier,
+  won: boolean,
+  totalGuesses: number
+): PlayerStats {
+  const prevTier = stats.practiceByTier[tier] || { played: 0, won: 0, bestGuesses: null };
+  const nextBest = won
+    ? prevTier.bestGuesses === null
+      ? totalGuesses
+      : Math.min(prevTier.bestGuesses, totalGuesses)
+    : prevTier.bestGuesses;
+
   const next: PlayerStats = {
     ...stats,
-    practiceSolved: stats.practiceSolved + 1,
+    practiceSolved: stats.practiceSolved + (won ? 1 : 0),
+    practiceByTier: {
+      ...stats.practiceByTier,
+      [tier]: {
+        played: prevTier.played + 1,
+        won: prevTier.won + (won ? 1 : 0),
+        bestGuesses: nextBest,
+      },
+    },
   };
   try {
     localStorage.setItem(STATS_KEY, JSON.stringify(next));
   } catch {
-    // ignore
+    // ignore storage errors
   }
   return next;
 }

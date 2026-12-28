@@ -51,7 +51,7 @@ import {
   loadPreferences,
   loadStats,
   recordDailyCompletion,
-  recordPracticeWin,
+  recordPracticeCompletion,
   saveDailyProgress,
   savePreferences,
   type PlayerStats,
@@ -113,7 +113,6 @@ export default function App() {
 
   const solutionWords = activePuzzle.words;
   const bridgeCount = getBridgeCount(solutionWords);
-  const maxGuesses = getMaxGuesses(activePuzzle.tier, hardMode);
 
   // Active Puzzle State
   const [rungGuesses, setRungGuesses] = useState<RungGuess[][]>(() =>
@@ -149,7 +148,18 @@ export default function App() {
     key: number;
   } | null>(null);
 
+  const [sessionHardMode, setSessionHardMode] = useState<boolean>(prefs.hardMode);
+  const effectiveHardMode = mode === 'practice' ? hardMode : sessionHardMode;
+  const hardModeLocked =
+    (mode === 'daily' || mode === 'archive') && totalGuesses > 0 && gameStatus === 'playing';
+  const maxGuesses = getMaxGuesses(activePuzzle.tier, effectiveHardMode);
+
+  // Victory celebration triggers
+  const [victoryWave, setVictoryWave] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
+
   const summaryTimerRef = useRef<number | null>(null);
+  const celebrationTimerRef = useRef<number | null>(null);
 
   const dailySaved = screen === 'TITLE_MENU' ? loadDailyProgress(dateKey) : null;
   const dailyTitleStatus: 'new' | 'playing' | 'won' | 'lost' = dailySaved
@@ -191,7 +201,10 @@ export default function App() {
       const bCount = getBridgeCount(targetPuzzle.words);
       const dKey = targetDateKey || dateKey;
 
-      if (targetMode === 'daily') {
+      setVictoryWave(false);
+      setShowConfetti(false);
+
+      if (targetMode === 'daily' || targetMode === 'archive') {
         const saved = loadDailyProgress(dKey);
         if (saved) {
           setRungGuesses(saved.rungGuesses);
@@ -199,6 +212,7 @@ export default function App() {
           setSolvedRungs(saved.solvedRungs);
           setTotalGuesses(saved.totalGuesses);
           setGameStatus(saved.status);
+          setSessionHardMode(saved.hardMode ?? hardMode);
           const firstUnsolved = saved.solvedRungs.findIndex((s) => !s);
           const nextRung = firstUnsolved === -1 ? 0 : firstUnsolved;
           setActiveRung(nextRung);
@@ -207,7 +221,7 @@ export default function App() {
           setActiveSlot(findFirstOpenSlot(draft, saved.rungHints, nextRung));
           setStatusMessage(
             saved.status === 'won'
-              ? 'Daily chain completed.'
+              ? `${targetMode === 'daily' ? 'Daily' : 'Archive'} chain completed.`
               : saved.status === 'lost'
                 ? 'Out of guesses.'
                 : `Rung ${nextRung + 1} selected.`
@@ -216,6 +230,9 @@ export default function App() {
           setScreen(saved.status === 'playing' ? 'PLAYING' : 'ROUND_SUMMARY');
           return;
         }
+        setSessionHardMode(hardMode);
+      } else {
+        setSessionHardMode(hardMode);
       }
 
       const emptyGuesses = createEmptyRungGuesses(bCount);
@@ -232,7 +249,7 @@ export default function App() {
       setIsErrorMsg(false);
       setScreen('PLAYING');
     },
-    [buildDraftForRung, dateKey, findFirstOpenSlot]
+    [buildDraftForRung, dateKey, findFirstOpenSlot, hardMode]
   );
 
   const startDailyPuzzle = useCallback(() => {
@@ -274,18 +291,20 @@ export default function App() {
       nextTotal: number,
       nextStatus: 'playing' | 'won' | 'lost'
     ) => {
-      if (mode !== 'daily') return;
+      if (mode !== 'daily' && mode !== 'archive') return;
       saveDailyProgress({
         dateKey: activeDateKey,
-        puzzleNumber: dailyData.puzzleNumber,
+        puzzleNumber: getDailyPuzzleNumber(activeDateKey),
         rungGuesses: nextGuesses,
         rungHints: nextHints,
         solvedRungs: nextSolved,
         totalGuesses: nextTotal,
         status: nextStatus,
+        hardMode: effectiveHardMode,
+        isArchive: mode === 'archive',
       });
     },
-    [activeDateKey, dailyData.puzzleNumber, mode]
+    [activeDateKey, effectiveHardMode, mode]
   );
 
   const handleToggleMute = () => {
@@ -302,7 +321,14 @@ export default function App() {
   };
 
   const handleToggleHardMode = () => {
-    setHardMode((prev) => !prev);
+    if (hardModeLocked) return;
+    setHardMode((prev) => {
+      const next = !prev;
+      if (mode !== 'practice' && totalGuesses === 0) {
+        setSessionHardMode(next);
+      }
+      return next;
+    });
   };
 
   const handleSelectRung = useCallback(
@@ -510,7 +536,7 @@ export default function App() {
       solutionWords,
       solvedRungs,
       rungGuesses[activeRung],
-      { hardMode }
+      { hardMode: effectiveHardMode }
     );
 
     if (!validation.valid) {
@@ -554,19 +580,26 @@ export default function App() {
 
     if (allSolved) {
       soundEngine.playVictory();
+      setVictoryWave(true);
+      setShowConfetti(true);
       setStatusMessage('Chain complete! All bridge rungs solved.');
       setIsErrorMsg(false);
       const hintsUsed = rungHints.reduce((acc, h) => acc + h.tier, 0);
       if (mode === 'daily') {
         setStats((prev) =>
-          recordDailyCompletion(prev, dateKey, true, nextTotalGuesses, hintsUsed)
+          recordDailyCompletion(prev, dateKey, true, nextTotalGuesses, hintsUsed, effectiveHardMode)
         );
-      } else {
-        setStats((prev) => recordPracticeWin(prev));
+      } else if (mode === 'practice') {
+        setStats((prev) =>
+          recordPracticeCompletion(prev, activePuzzle.tier, true, nextTotalGuesses)
+        );
       }
+      celebrationTimerRef.current = window.setTimeout(() => {
+        setShowConfetti(false);
+      }, 2400);
       summaryTimerRef.current = window.setTimeout(() => {
         setScreen('ROUND_SUMMARY');
-      }, 650);
+      }, 950);
     } else if (outOfGuesses) {
       soundEngine.playError();
       setStatusMessage('Out of guesses. Full chain revealed.');
@@ -574,7 +607,11 @@ export default function App() {
       const hintsUsed = rungHints.reduce((acc, h) => acc + h.tier, 0);
       if (mode === 'daily') {
         setStats((prev) =>
-          recordDailyCompletion(prev, dateKey, false, nextTotalGuesses, hintsUsed)
+          recordDailyCompletion(prev, dateKey, false, nextTotalGuesses, hintsUsed, effectiveHardMode)
+        );
+      } else if (mode === 'practice') {
+        setStats((prev) =>
+          recordPracticeCompletion(prev, activePuzzle.tier, false, nextTotalGuesses)
         );
       }
       summaryTimerRef.current = window.setTimeout(() => {
@@ -607,14 +644,15 @@ export default function App() {
       setIsErrorMsg(false);
     }
   }, [
+    activePuzzle.tier,
     activeRung,
     bridgeCount,
     buildDraftForRung,
     dateKey,
     draftLetters,
+    effectiveHardMode,
     findFirstOpenSlot,
     gameStatus,
-    hardMode,
     maxGuesses,
     mode,
     persistDaily,
@@ -730,6 +768,9 @@ export default function App() {
     return () => {
       if (summaryTimerRef.current) {
         window.clearTimeout(summaryTimerRef.current);
+      }
+      if (celebrationTimerRef.current) {
+        window.clearTimeout(celebrationTimerRef.current);
       }
     };
   }, []);
@@ -902,6 +943,7 @@ export default function App() {
                 shakingRung={shakingRung}
                 flippingRung={flippingRung}
                 popSlot={popSlot}
+                victoryWave={victoryWave}
                 gameOver={gameStatus !== 'playing'}
                 onSelectRung={handleSelectRung}
                 onSelectSlot={handleSelectSlot}
@@ -958,6 +1000,38 @@ export default function App() {
               )}
             </div>
           </main>
+
+          {/* Subtle Compositor-Only Victory Confetti Burst */}
+          {showConfetti && (
+            <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden" aria-hidden="true">
+              {Array.from({ length: 24 }).map((_, i) => {
+                const leftPct = 8 + ((i * 3.7) % 84);
+                const drift = ((i % 2 === 0 ? 1 : -1) * (20 + (i % 5) * 14));
+                const dur = 1.4 + (i % 4) * 0.28;
+                const delay = (i % 6) * 0.06;
+                const color =
+                  i % 3 === 0
+                    ? 'var(--accent)'
+                    : i % 3 === 1
+                      ? 'var(--tile-exact-bg)'
+                      : 'var(--tile-present-bg)';
+                return (
+                  <span
+                    key={i}
+                    className="animate-confetti-fall absolute top-0 block h-2.5 w-2 rounded-[2px]"
+                    style={{
+                      left: `${leftPct}%`,
+                      backgroundColor: color,
+                      animationDelay: `${delay}s`,
+                      ['--drift-x' as string]: `${drift}px`,
+                      ['--spin' as string]: `${(i % 2 === 0 ? 1 : -1) * 520}deg`,
+                      ['--fall-dur' as string]: `${dur}s`,
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -965,6 +1039,13 @@ export default function App() {
       {screen === 'PAUSED' && (
         <PauseModal
           mode={mode}
+          theme={theme}
+          highContrast={highContrast}
+          hardMode={effectiveHardMode}
+          hardModeLocked={hardModeLocked}
+          onToggleTheme={handleToggleTheme}
+          onToggleHighContrast={handleToggleHighContrast}
+          onToggleHardMode={handleToggleHardMode}
           onResume={() => setScreen('PLAYING')}
           onRestartPractice={() => loadPuzzleSession(activePuzzle, mode, activeDateKey)}
           onReturnTitle={() => setScreen('TITLE_MENU')}
@@ -979,7 +1060,8 @@ export default function App() {
           won={gameStatus === 'won'}
           totalGuesses={totalGuesses}
           maxGuesses={maxGuesses}
-          hardMode={hardMode}
+          hardMode={effectiveHardMode}
+          theme={theme}
           highContrast={highContrast}
           rungGuesses={rungGuesses}
           rungHints={rungHints}
