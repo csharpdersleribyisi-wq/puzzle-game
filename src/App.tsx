@@ -889,8 +889,8 @@ export default function App() {
           </header>
 
           {/* Main Playfield */}
-          <main className="flex-1 flex flex-col justify-between overflow-y-auto px-3 py-3 sm:px-6 sm:py-4">
-            <div className="my-auto flex flex-col items-center gap-2.5 w-full">
+          <main className="flex-1 flex flex-col justify-between overflow-y-auto px-3 py-2 sm:px-6 sm:py-2.5">
+            <div className="my-auto flex flex-col items-center gap-1.5 w-full">
               <ChainBoard
                 solutionWords={solutionWords}
                 solvedRungs={solvedRungs}
@@ -909,7 +909,7 @@ export default function App() {
 
               <div
                 aria-live="polite"
-                className={`min-h-[24px] text-center text-xs sm:text-sm font-medium ${
+                className={`min-h-[20px] text-center text-xs sm:text-sm font-medium ${
                   isErrorMsg ? 'text-[var(--text-error)]' : 'text-[var(--text-secondary)]'
                 }`}
               >

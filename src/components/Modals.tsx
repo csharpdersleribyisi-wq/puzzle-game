@@ -478,7 +478,7 @@ export function SummaryModal({
       title={won ? 'Chain Complete' : 'Out of Guesses'}
       subtitle={`${
         mode === 'daily' ? `Daily #${puzzleNumber}` : `Practice #${puzzle.id}`
-      } · ${puzzle.title} · ${won ? `${totalGuesses}/${maxGuesses}` : `X/${maxGuesses}`} · ${totalHints} Hints`}
+      } · ${puzzle.title} · ${won ? `${totalGuesses}/${maxGuesses}` : `X/${maxGuesses}`} · ${totalHints} ${totalHints === 1 ? 'Hint' : 'Hints'}`}
       onClose={onClose}
     >
       {/* Full Solved Chain Reveal */}
@@ -529,11 +529,11 @@ export function SummaryModal({
       </div>
 
       {/* Actions */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="mt-5 grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer whitespace-nowrap"
         >
           {copied ? (
             <>
@@ -551,7 +551,7 @@ export function SummaryModal({
         <button
           type="button"
           onClick={handleDownloadPng}
-          className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-control)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-control)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--bg-control-hover)] transition-colors cursor-pointer whitespace-nowrap"
         >
           {downloadedPng ? (
             <>
@@ -561,7 +561,7 @@ export function SummaryModal({
           ) : (
             <>
               <Download className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
-              <span>Download Card PNG</span>
+              <span>Download PNG</span>
             </>
           )}
         </button>
@@ -569,7 +569,7 @@ export function SummaryModal({
         <button
           type="button"
           onClick={onNextPractice}
-          className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control)] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control)] transition-colors cursor-pointer whitespace-nowrap"
         >
           <Shuffle className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
           <span>Practice Chain</span>
@@ -579,10 +579,10 @@ export function SummaryModal({
           type="button"
           onClick={onReturnTitle}
           aria-label="Back to Title"
-          className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control)] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-control)] transition-colors cursor-pointer whitespace-nowrap"
         >
           <Home className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-          <span>Title</span>
+          <span>Back to Title</span>
         </button>
       </div>
     </ModalWrapper>

@@ -85,7 +85,7 @@ export function ChainBoard({
   const renderAnchorRow = (word: string, label: string, sublabel: string, prevWord?: string) => {
     const mutatedIdx = prevWord ? getChangedIndex(prevWord, word) : -1;
     return (
-      <div className="flex items-center justify-between gap-2 sm:gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-3 py-1.5 sm:px-4 sm:py-2">
+      <div className="flex items-center justify-between gap-2 sm:gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-3 py-1 sm:px-4 sm:py-1.5">
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="w-11 sm:w-12 shrink-0">
             <span className="font-mono-tabular text-xs font-semibold text-[var(--accent)]">
@@ -96,7 +96,7 @@ export function ChainBoard({
             {word.split('').map((ch, idx) => (
               <div
                 key={`${label}-${idx}`}
-                className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-lg border text-lg sm:text-xl font-bold tracking-wide transition-transform duration-150 ${getTileClasses(
+                className={`relative flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-lg border text-base sm:text-lg font-bold tracking-wide transition-transform duration-150 ${getTileClasses(
                   'anchor',
                   false,
                   false,
@@ -124,7 +124,7 @@ export function ChainBoard({
   };
 
   return (
-    <div className="flex flex-col gap-1.5 w-full max-w-2xl mx-auto">
+    <div className="flex flex-col gap-1 w-full max-w-2xl mx-auto">
       {/* Start Anchor Card */}
       {renderAnchorRow(startWord, 'START', `${countGoalMatches(startWord, goalWord)}/4 Goal`)}
 
@@ -180,7 +180,7 @@ export function ChainBoard({
             onClick={() => {
               if (!isSolved && !gameOver) onSelectRung(rungIdx);
             }}
-            className={`group relative flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-3 py-1.5 sm:px-4 sm:py-2 transition-colors duration-150 ${
+            className={`group relative flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-xl border px-3 py-1 sm:px-4 sm:py-1.5 transition-colors duration-150 ${
               isShaking ? 'animate-rung-shake' : ''
             } ${
               isActive
@@ -241,7 +241,7 @@ export function ChainBoard({
                       }}
                       aria-label={`Rung ${rungIdx + 1} tile ${slotIdx + 1}${ch ? `: ${ch}` : ' empty'}`}
                       style={animStyle}
-                      className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-lg border text-lg sm:text-xl font-bold tracking-wide transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                      className={`relative flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-lg border text-base sm:text-lg font-bold tracking-wide transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                         isFlipping ? 'animate-tile-flip' : isPopping ? 'animate-tile-pop' : ''
                       } ${getTileClasses(st, isFocused, isHintSlot, isLiveChanged)} ${
                         !isSolved && !gameOver ? 'cursor-pointer' : 'cursor-default'

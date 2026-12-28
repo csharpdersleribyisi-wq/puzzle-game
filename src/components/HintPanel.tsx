@@ -40,10 +40,10 @@ export function HintPanel({
             type="button"
             disabled={disabled}
             onClick={() => onCopyNeighbor(aboveWord)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#11271F] px-3 py-1.5 text-xs font-medium text-[#D8E2DC] transition-colors duration-150 hover:border-white/30 hover:bg-[#19382D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5B85C] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             title={`Pre-fill Rung ${activeRung + 1} with ${aboveWord} so you only swap 1 tile`}
           >
-            <ArrowUp className="h-3.5 w-3.5 text-[#E5B85C]" aria-hidden="true" />
+            <ArrowUp className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
             <span>Copy {aboveWord}</span>
           </button>
         )}
@@ -53,10 +53,10 @@ export function HintPanel({
             type="button"
             disabled={disabled}
             onClick={() => onCopyNeighbor(belowWord)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#11271F] px-3 py-1.5 text-xs font-medium text-[#D8E2DC] transition-colors duration-150 hover:border-white/30 hover:bg-[#19382D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5B85C] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             title={`Pre-fill Rung ${activeRung + 1} with ${belowWord} so you only swap 1 tile`}
           >
-            <ArrowDown className="h-3.5 w-3.5 text-[#E5B85C]" aria-hidden="true" />
+            <ArrowDown className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
             <span>Copy {belowWord}</span>
           </button>
         )}
@@ -65,9 +65,9 @@ export function HintPanel({
           type="button"
           disabled={disabled}
           onClick={onClearDraft}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#11271F] px-3 py-1.5 text-xs font-medium text-[#D8E2DC] transition-colors duration-150 hover:border-white/30 hover:bg-[#19382D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5B85C] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
-          <Eraser className="h-3.5 w-3.5 text-[#9DB0A6]" aria-hidden="true" />
+          <Eraser className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
           <span>Clear</span>
         </button>
       </div>
@@ -77,13 +77,13 @@ export function HintPanel({
         type="button"
         disabled={disabled || maxed}
         onClick={onUnlockHint}
-        className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5B85C] whitespace-nowrap shrink-0 ${
+        className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3.5 py-1 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0 ${
           maxed || disabled
-            ? 'border-white/10 bg-[#0E2019] text-[#6B8076] cursor-not-allowed'
-            : 'border-[#E5B85C]/50 bg-[#1B352A] text-[#F5D68E] hover:border-[#E5B85C] hover:bg-[#234436] cursor-pointer'
+            ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] cursor-not-allowed'
+            : 'border-[var(--accent-soft-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)] hover:border-[var(--accent)] cursor-pointer'
         }`}
       >
-        <Lightbulb className="h-3.5 w-3.5 text-[#E5B85C]" aria-hidden="true" />
+        <Lightbulb className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
         <span>{NEXT_TIER_LABELS[hintState.tier]}</span>
       </button>
     </div>

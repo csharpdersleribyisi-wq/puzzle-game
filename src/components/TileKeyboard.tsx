@@ -25,7 +25,7 @@ export function TileKeyboard({
 }: TileKeyboardProps) {
   return (
     <div
-      className="w-full max-w-xl mx-auto flex flex-col gap-1.5 select-none"
+      className="w-full max-w-xl mx-auto flex flex-col gap-1 select-none"
       role="group"
       aria-label="Letter tile keyboard"
     >
@@ -40,10 +40,10 @@ export function TileKeyboard({
                   disabled={disabled || !canSubmit}
                   onClick={onSubmit}
                   aria-label="Check rung"
-                  className={`inline-flex h-11 min-w-[56px] sm:min-w-[74px] items-center justify-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5B85C] whitespace-nowrap shrink-0 ${
+                  className={`inline-flex h-10 min-w-[56px] sm:min-w-[74px] items-center justify-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0 ${
                     canSubmit && !disabled
-                      ? 'border-[#E5B85C] bg-[#E5B85C] text-[#0B1C16] hover:bg-[#ECC676] cursor-pointer'
-                      : 'border-white/10 bg-[#132921] text-[#6B8076] cursor-not-allowed'
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-muted)] cursor-not-allowed'
                   }`}
                 >
                   <CornerDownLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -60,7 +60,7 @@ export function TileKeyboard({
                   disabled={disabled}
                   onClick={onBackspace}
                   aria-label="Backspace"
-                  className="inline-flex h-11 min-w-[48px] sm:min-w-[60px] items-center justify-center rounded-lg border border-white/15 bg-[#163127] px-2.5 text-[#F4F1EA] transition-colors duration-150 hover:border-white/30 hover:bg-[#1E4033] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5B85C] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="inline-flex h-10 min-w-[48px] sm:min-w-[60px] items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-key)] px-2.5 text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-key-hover)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Delete className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -70,12 +70,12 @@ export function TileKeyboard({
             const state = keyStates[key];
             const stateClass =
               state === 'exact'
-                ? 'border-[#219C76] bg-[#127053] text-white'
+                ? 'border-[var(--tile-exact-border)] bg-[var(--tile-exact-bg)] text-[var(--tile-exact-text)]'
                 : state === 'present'
-                  ? 'border-[#DE8924] bg-[#B46914] text-white'
+                  ? 'border-[var(--tile-present-border)] bg-[var(--tile-present-bg)] text-[var(--tile-present-text)]'
                   : state === 'absent'
-                    ? 'border-[#1E332B] bg-[#0B1B15] text-[#556B61]'
-                    : 'border-white/15 bg-[#173329] text-[#F4F1EA] hover:border-white/30 hover:bg-[#1F4437]';
+                    ? 'border-[var(--border-key-absent)] bg-[var(--bg-key-absent)] text-[var(--text-key-absent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-key)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-key-hover)]';
 
             return (
               <button
@@ -84,7 +84,7 @@ export function TileKeyboard({
                 disabled={disabled}
                 onClick={() => onLetter(key)}
                 aria-label={`Letter ${key}${state ? ` (${state})` : ''}`}
-                className={`flex h-11 flex-1 max-w-[44px] items-center justify-center rounded-lg border text-sm sm:text-base font-semibold transition-colors duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5B85C] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${stateClass}`}
+                className={`flex h-10 flex-1 max-w-[44px] items-center justify-center rounded-lg border text-sm font-semibold transition-colors duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${stateClass}`}
               >
                 {key}
               </button>
